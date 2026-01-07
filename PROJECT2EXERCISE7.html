@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Exercise 6 — Loop Caesar Cipher (Enhanced)</title>
+  <style>
+    body{font-family:Segoe UI,Arial,sans-serif;background:#fffaf0;color:#222;padding:24px}
+    .wrap{max-width:920px;margin:0 auto}
+    h1{color:#5a3b1b}
+    .card{background:#fff;padding:16px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.06);margin:12px 0}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    input[type=number],input[type=text]{padding:8px;border:1px solid #ccc;border-radius:6px}
+    button{padding:8px 12px;border-radius:6px;border:none;background:#d4a017;color:#111;cursor:pointer}
+    .cipher{font-family:Courier New,monospace;font-size:1.6rem;letter-spacing:6px;margin-top:12px}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+    .small{font-size:0.9rem;color:#666}
+    .highlight{background:#fff59d;padding:2px 6px;border-radius:4px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Meeting Again with Caesar's Best Friend — Enhanced Cipher</h1>
+    <p class="small">Encrypt any name (default <strong>BRUTUS</strong>) using a loop-based Caesar cipher. This version adds more JavaScript: sliders, mapping, animation, history and clipboard support.</p>
+
+    <div class="card">
+      <label for="nameInput">Name to encrypt:</label>
+      <input id="nameInput" type="text" value="BRUTUS" />
+      <div style="margin-top:8px">
+        <label for="shiftRange">Shift: <span id="shiftLabel" class="highlight">3</span></label>
+        <input id="shiftRange" type="range" min="3" max="33" value="3" />
+      </div>
+      <div class="controls">
+        <button id="encryptBtn">Encrypt Full</button>
+        <button id="randomBtn">Random Shift</button>
+        <button id="stepBtn">Step Next</button>
+        <button id="animateBtn">Animate</button>
+        <button id="copyBtn">Copy</button>
+        <button id="clearHistoryBtn">Clear History</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Cipher Text</h3>
+      <div id="cipherText" class="cipher">---</div>
+      <div id="stepInfo" class="small">Step 0 / 0</div>
+      <div id="mapping"></div>
+    </div>
+
+    <div class="card">
+      <h3>Alphabet Mapping</h3>
+      <div id="alphabetTable" class="small"></div>
+    </div>
+
+    <div class="card">
+      <h3>History</h3>
+      <div id="history" class="small">(no history yet)</div>
+    </div>
+  </div>
+
+  <script>
+    // Enhanced JS features: localStorage, animation, clipboard, slider binding
+    const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+    const nameInput = document.getElementById('nameInput');
+    const shiftRange = document.getElementById('shiftRange');
+    const shiftLabel = document.getElementById('shiftLabel');
+    const cipherText = document.getElementById('cipherText');
+    const mappingEl = document.getElementById('mapping');
+    const stepInfo = document.getElementById('stepInfo');
+    const historyEl = document.getElementById('history');
+
+    let stepIndex = 0;
+    let partial = '';
+    let animating = false;
+    let animTimer = null;
+
+    // Save/Load history in localStorage
+    const HISTORY_KEY = 'caesar_history_v1';
+    const loadHistory = ()=> JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    const saveHistory = (h)=> localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+
+    function renderAlphabet(){
+      let html = '<table><thead><tr><th>Index</th><th>Plain</th><th>Shifted (+1)</th></tr></thead><tbody>';
+      for(let i=0;i<alphabet.length;i++){
+        const p = alphabet[i];
+        const q = alphabet[(i+1)%alphabet.length];
+        html += `<tr><td>${i}</td><td style="font-family:Courier New">${p.toUpperCase()}</td><td style="font-family:Courier New">${q.toUpperCase()}</td></tr>`;
+      }
+      html += '</tbody></table>';
+      document.getElementById('alphabetTable').innerHTML = html;
+    }
+
+    function caesarChar(ch, shift){
+      const lower = ch.toLowerCase();
+      if (!alphabet.includes(lower)) return ch;
+      const idx = alphabet.indexOf(lower);
+      return alphabet[(idx + shift) % alphabet.length].toUpperCase();
+    }
+
+    function encryptFull(){
+      stopAnimation();
+      const text = nameInput.value || '';
+      const shift = parseInt(shiftRange.value,10);
+      let out = '';
+      const map = [];
+      for(let i=0;i<text.length;i++){
+        const from = text[i];
+        const to = caesarChar(from, shift);
+        out += to;
+        map.push({from: from.toUpperCase(), to});
+      }
+      cipherText.textContent = out || '---';
+      renderMapping(map);
+      stepIndex = text.length;
+      stepInfo.textContent = `Step ${stepIndex} / ${text.length}`;
+      pushHistory({text,shift,out,at:Date.now()});
+    }
+
+    function renderMapping(map){
+      if (!map || map.length===0){ mappingEl.innerHTML = ''; return }
+      let html = '<table><thead><tr><th>Plain</th><th>Encrypted</th></tr></thead><tbody>';
+      map.forEach(m=> html += `<tr><td style="font-family:Courier New">${m.from}</td><td style="font-family:Courier New">${m.to}</td></tr>`);
+      html += '</tbody></table>';
+      mappingEl.innerHTML = html;
+    }
+
+    function stepNext(){
+      if (animating) return;
+      const text = nameInput.value || '';
+      const shift = parseInt(shiftRange.value,10);
+      if (stepIndex >= text.length) { alert('All letters processed — Reset to start again.'); return }
+      const ch = text[stepIndex];
+      const enc = caesarChar(ch, shift);
+      partial += enc;
+      cipherText.textContent = partial.padEnd(text.length, '•');
+      renderMapping(Array.from({length: stepIndex+1}).map((_,i)=>({from:text[i].toUpperCase(),to:caesarChar(text[i],shift)})));
+      stepIndex++;
+      stepInfo.textContent = `Step ${stepIndex} / ${text.length}`;
+      if (stepIndex === text.length) pushHistory({text,shift,out:partial,at:Date.now()});
+    }
+
+    function reset(){ stopAnimation(); partial=''; stepIndex=0; cipherText.textContent='---'; mappingEl.innerHTML=''; stepInfo.textContent='Step 0 / 0'; }
+
+    function animate(){
+      if (animating){ stopAnimation(); return }
+      animating = true; document.getElementById('animateBtn').textContent='Stop';
+      stepIndex = 0; partial = '';
+      const text = nameInput.value || '';
+      const shift = parseInt(shiftRange.value,10);
+      cipherText.textContent = ''.padEnd(text.length,'•');
+      animTimer = setInterval(()=>{
+        if (stepIndex >= text.length){ stopAnimation(); pushHistory({text,shift,out:partial,at:Date.now()}); return }
+        const ch = text[stepIndex];
+        const enc = caesarChar(ch, shift);
+        partial += enc;
+        cipherText.textContent = partial.padEnd(text.length,'•');
+        renderMapping(Array.from({length: stepIndex+1}).map((_,i)=>({from:text[i].toUpperCase(),to:caesarChar(text[i],shift)})));
+        stepIndex++;
+        stepInfo.textContent = `Step ${stepIndex} / ${text.length}`;
+      }, 600);
+    }
+
+    function stopAnimation(){ if (animTimer) clearInterval(animTimer); animTimer=null; animating=false; document.getElementById('animateBtn').textContent='Animate'; }
+
+    async function copyCipher(){
+      const text = cipherText.textContent || '';
+      try{ await navigator.clipboard.writeText(text); alert('Copied to clipboard'); }
+      catch(e){ alert('Clipboard not available'); }
+    }
+
+    function pushHistory(entry){
+      const h = loadHistory(); h.unshift(entry); if (h.length>10) h.pop(); saveHistory(h); renderHistory(); }
+
+    function renderHistory(){ const h = loadHistory(); if (!h.length) return historyEl.textContent='(no history yet)'; historyEl.innerHTML = h.map(it=>`${new Date(it.at).toLocaleString()}: ${it.text} → ${it.out} (shift ${it.shift})`).join('<br>'); }
+
+    function clearHistory(){ localStorage.removeItem(HISTORY_KEY); renderHistory(); }
+
+    // Wire events
+    document.getElementById('encryptBtn').addEventListener('click', encryptFull);
+    document.getElementById('randomBtn').addEventListener('click', ()=>{ const r=Math.random(); const range=33-3+1; const v=Math.floor(r*range)+3; shiftRange.value=v; shiftLabel.textContent=v; encryptFull(); });
+    document.getElementById('stepBtn').addEventListener('click', stepNext);
+    document.getElementById('animateBtn').addEventListener('click', animate);
+    document.getElementById('copyBtn').addEventListener('click', copyCipher);
+    document.getElementById('clearHistoryBtn').addEventListener('click', clearHistory);
+    shiftRange.addEventListener('input', ()=> shiftLabel.textContent = shiftRange.value );
+
+    // initialize
+    renderAlphabet(); renderHistory();
+    // set initial stepInfo length
+    stepInfo.textContent = `Step 0 / ${ (nameInput.value||'').length }`;
+  </script>
+</body>
+</html>
